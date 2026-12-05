@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jet Propulsion Manager</title>
+</head>
+<body>
+  <header>
+    <h1>Jet Propulsion Manager</h1>
+    <div class="levels">
+      <label for="level">Fase</label>
+      <select id="level"></select>
+    </div>
+  </header>
+  <main>
+    <section class="view">
+      <div id="game"></div>
+      <div class="telemetry" id="telemetry"></div>
+      <div class="result" id="result" hidden></div>
+    </section>
+    <aside class="panel">
+      <div class="panel-head">
+        <h2>Programa de voo</h2>
+        <button id="toggle-text" class="ghost" type="button">Editar como texto</button>
+      </div>
+      <p class="hint" id="hint"></p>
+      <ol id="steps" class="steps"></ol>
+      <textarea id="program-text" hidden spellcheck="false"></textarea>
+      <p class="parse-error" id="parse-error" hidden></p>
+      <div class="row">
+        <button id="add" class="ghost" type="button">+ Adicionar passo</button>
+        <span class="total" id="total"></span>
+      </div>
+      <div class="controls">
+        <button id="play" class="primary" type="button">▶ Play</button>
+        <button id="reset" type="button">↺ Reiniciar</button>
+        <label class="speed">Velocidade
+          <select id="speed">
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </label>
+      </div>
+      <details class="rules">
+        <summary>Como jogar</summary>
+        <ul>
+          <li><b>Motor 1</b> fica à esquerda e <b>Motor 2</b> à direita. Os dois empurram a nave para “cima” dela.</li>
+          <li>Ligar só um motor gira a nave: Motor 1 inclina para a direita, Motor 2 para a esquerda.</li>
+          <li>Um passo com os dois motores desligados deixa a nave planar (cair) pelo tempo indicado.</li>
+          <li>O combustível é limitado (⛽). Cada motor ligado gasta 1 unidade por segundo; os dois juntos gastam 2. Sem combustível, os motores param.</li>
+          <li>Ao tocar a plataforma de pouso em segurança, os motores desligam sozinhos.</li>
+          <li>Para pousar com segurança: descer a no máximo <span id="r-vy"></span> m/s, andar de lado a no máximo <span id="r-vx"></span> m/s e estar inclinada no máximo <span id="r-ang"></span>°.</li>
+        </ul>
+      </details>
+    </aside>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

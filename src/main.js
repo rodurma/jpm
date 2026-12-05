@@ -1,0 +1,192 @@
+import { Game, AUTO, Scale } from 'phaser';
+import './style.css';
+import { FlightScene } from './scene.js';
+import { LEVELS, DEFAULT_PROGRAM, PX_PER_M, WORLD_W, WORLD_H, SAFE_VX, SAFE_VY, SAFE_ANGLE } from './config.js';
+import { programDuration, programFuel, Flight } from './flight.js';
+import { programToText, parseProgram } from './program.js';
+
+const $ = (id) => document.getElementById(id);
+const STORE = 'jpm.programs.v1';
+
+const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+let levelIndex = Math.min(saved.level ?? 0, LEVELS.length - 1);
+let program = structuredClone(saved.programs?.[levelIndex] ?? DEFAULT_PROGRAM);
+let textMode = false;
+let lastResult = null;
+
+const scene = new FlightScene();
+new Game({
+  type: AUTO,
+  parent: 'game',
+  width: WORLD_W * PX_PER_M,
+  height: WORLD_H * PX_PER_M,
+  backgroundColor: '#050814',
+  scene,
+  scale: { mode: Scale.FIT, autoCenter: Scale.CENTER_BOTH },
+});
+
+function persist() {
+  saved.level = levelIndex;
+  saved.programs = saved.programs || {};
+  saved.programs[levelIndex] = program;
+  localStorage.setItem(STORE, JSON.stringify(saved));
+}
+
+// ---------- editor ----------
+function renderSteps(activeStep = -1, running = false) {
+  const ol = $('steps');
+  ol.innerHTML = '';
+  program.forEach((s, i) => {
+    const li = document.createElement('li');
+    li.className = 'step' + (i === activeStep ? ' active' : '') + (running && activeStep >= 0 && i < activeStep ? ' done' : '');
+    li.innerHTML = `
+      <span class="n">${i + 1}</span>
+      <label class="chip m1 ${s.m1 ? 'on' : ''}"><input type="checkbox" data-k="m1" ${s.m1 ? 'checked' : ''}>Motor 1</label>
+      <label class="chip m2 ${s.m2 ? 'on' : ''}"><input type="checkbox" data-k="m2" ${s.m2 ? 'checked' : ''}>Motor 2</label>
+      <span class="verb">${s.m1 || s.m2 ? 'por' : 'desligados'}</span>
+      <input type="number" min="5" step="50" value="${s.ms}" aria-label="duração em ms">
+      <span class="ms">ms</span>
+      <span class="tools">
+        <button class="icon" data-a="up" title="Subir">↑</button>
+        <button class="icon" data-a="down" title="Descer">↓</button>
+        <button class="icon" data-a="dup" title="Duplicar">⧉</button>
+        <button class="icon" data-a="del" title="Remover">✕</button>
+      </span>`;
+    li.querySelectorAll('input[type=checkbox]').forEach((cb) =>
+      cb.addEventListener('change', () => { s[cb.dataset.k] = cb.checked; changed(); }));
+    const num = li.querySelector('input[type=number]');
+    num.addEventListener('change', () => { s.ms = Math.max(5, Math.round(+num.value || 0)); changed(); });
+    li.querySelectorAll('button[data-a]').forEach((btn) => btn.addEventListener('click', () => {
+      const a = btn.dataset.a;
+      if (a === 'up' && i > 0) [program[i - 1], program[i]] = [program[i], program[i - 1]];
+      if (a === 'down' && i < program.length - 1) [program[i + 1], program[i]] = [program[i], program[i + 1]];
+      if (a === 'dup') program.splice(i + 1, 0, { ...s });
+      if (a === 'del') program.splice(i, 1);
+      changed();
+    }));
+    ol.appendChild(li);
+  });
+  const need = programFuel(program), have = LEVELS[levelIndex].fuel ?? Infinity;
+  $('total').innerHTML = `${program.length} passo(s) · ${(programDuration(program) / 1000).toFixed(2)} s · ` +
+    `<span class="${need > have ? 'over' : ''}" title="Combustível que o programa usaria inteiro">⛽ ${need.toFixed(1)} / ${have}</span>`;
+}
+
+let currentStep = -1;
+function changed() {
+  persist();
+  renderSteps();
+  if (!scene.running) scene.reset(program);
+}
+
+$('add').addEventListener('click', () => {
+  if (textMode) return;
+  program.push({ m1: true, m2: true, ms: 500 });
+  changed();
+});
+
+$('toggle-text').addEventListener('click', () => {
+  if (textMode) {
+    if (!applyText()) return;
+  } else {
+    $('program-text').value = programToText(program);
+  }
+  textMode = !textMode;
+  $('program-text').hidden = !textMode;
+  $('steps').hidden = textMode;
+  $('add').hidden = textMode;
+  $('toggle-text').textContent = textMode ? 'Voltar para a lista' : 'Editar como texto';
+});
+
+function applyText() {
+  try {
+    program = parseProgram($('program-text').value);
+    $('parse-error').hidden = true;
+    changed();
+    return true;
+  } catch (e) {
+    $('parse-error').textContent = e.message;
+    $('parse-error').hidden = false;
+    return false;
+  }
+}
+
+// ---------- controles ----------
+$('play').addEventListener('click', () => {
+  if (textMode && !applyText()) return;
+  if (!program.length) return;
+  $('result').hidden = true;
+  scene.play(program);
+  $('play').disabled = true;
+});
+
+$('reset').addEventListener('click', () => {
+  $('result').hidden = true;
+  scene.reset(program);
+  $('play').disabled = false;
+  renderSteps();
+});
+
+$('speed').addEventListener('change', (e) => { scene.speed = +e.target.value; });
+
+const sel = $('level');
+LEVELS.forEach((l, i) => {
+  const o = document.createElement('option');
+  o.value = i;
+  o.textContent = `${i + 1}. ${l.name}`;
+  sel.appendChild(o);
+});
+sel.value = levelIndex;
+sel.addEventListener('change', () => {
+  persist();
+  levelIndex = +sel.value;
+  program = structuredClone(saved.programs?.[levelIndex] ?? DEFAULT_PROGRAM);
+  if (textMode) $('program-text').value = programToText(program);
+  loadLevel();
+});
+
+function loadLevel() {
+  $('hint').textContent = LEVELS[levelIndex].hint;
+  $('result').hidden = true;
+  $('play').disabled = false;
+  persist();
+  renderSteps();
+  scene.setLevel(LEVELS[levelIndex], program);
+}
+
+$('r-vy').textContent = SAFE_VY;
+$('r-vx').textContent = SAFE_VX;
+$('r-ang').textContent = SAFE_ANGLE;
+
+// ---------- telemetria e resultado ----------
+scene.on('ready', loadLevel);
+scene.on('tick', (f) => {
+  const vx = f.vel.x, vy = f.vel.y, ang = f.angleDeg;
+  const alt = f.bottomY - LEVELS[levelIndex].target.top;
+  const warn = (bad) => (bad ? ' class="warn"' : '');
+  $('telemetry').innerHTML = `
+    <span>tempo <b>${(f.t / 1000).toFixed(2)} s</b></span>
+    <span>vel. vertical <b${warn(-vy > SAFE_VY)}>${vy.toFixed(2)} m/s</b></span>
+    <span>vel. horizontal <b${warn(Math.abs(vx) > SAFE_VX)}>${vx.toFixed(2)} m/s</b></span>
+    <span>inclinação <b${warn(Math.abs(ang) > SAFE_ANGLE)}>${ang.toFixed(1)}°</b></span>
+    <span>altura sobre o alvo <b>${alt.toFixed(1)} m</b></span>
+    <span>combustível <b${warn(f.fuel <= 0)}>${Math.max(0, f.fuel).toFixed(1)} / ${f.fuelMax}</b></span>`;
+  if (f.activeStep !== currentStep) {
+    currentStep = f.activeStep;
+    if (!textMode) renderSteps(currentStep, scene.running);
+  }
+});
+scene.on('end', (f) => {
+  lastResult = f;
+  const r = $('result');
+  r.className = 'result ' + (f.status === 'landed' ? 'ok' : 'bad');
+  r.innerHTML = f.status === 'landed'
+    ? `🚀 ${f.message}<small>Tempo ${(f.t / 1000).toFixed(1)} s · combustível restante ${Math.max(0, f.fuel).toFixed(1)} de ${f.fuelMax}</small>`
+    : `${f.status === 'crashed' ? '💥' : '⚠️'} ${f.message}<small>${f.fuel <= 0 ? 'O combustível acabou durante o voo. ' : ''}Ajuste o programa e tente de novo.</small>`;
+  r.hidden = false;
+  $('play').disabled = false;
+  currentStep = -1;
+  if (!textMode) renderSteps();
+});
+
+// Exposto para testes no navegador
+window.__jpm = { scene, LEVELS, Flight, get lastResult() { return lastResult; } };
