@@ -30,8 +30,8 @@ function attempts(i = levelIndex) { return saved.attempts?.[i] ?? 0; }
 function renderAttempts() {
   const n = attempts();
   const won = saved.wins?.[levelIndex];
-  $('attempts').textContent = `Tentativas: ${n}` + (won ? ` · ✓ vencida na ${won}ª` : '') +
-    (saved.bestSteps?.[levelIndex] ? ` · recorde: ${saved.bestSteps[levelIndex]} etapas` : '');
+  scene.setAttempts(`TENTATIVAS ${n}` + (won ? ` · ✓ VENCIDA NA ${won}ª` : '') +
+    (saved.bestSteps?.[levelIndex] ? ` · RECORDE ${saved.bestSteps[levelIndex]} ETAPAS` : ''));
   [...$('level').options].forEach((o, i) => {
     o.textContent = `${i + 1}. ${LEVELS[i].name}${saved.wins?.[i] ? ' ✓' : ''}`;
   });
