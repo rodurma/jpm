@@ -46,9 +46,12 @@ function persist() {
 
 // ---------- editor ----------
 function updateTotals() {
-  const need = programFuel(program), have = LEVELS[levelIndex].fuel ?? Infinity;
+  const L = LEVELS[levelIndex];
+  const need = programFuel(program), tank = L.fuel ?? Infinity;
+  const extra = (L.pickups || []).length;
+  const have = tank * (1 + extra); // melhor caso: cada galão enche o tanque de novo
   $('total').innerHTML = `${program.length} ${program.length === 1 ? 'etapa' : 'etapas'} · ${(programDuration(program) / 1000).toFixed(2)} s · ` +
-    `<span class="${need > have ? 'over' : ''}" title="Combustível que o programa usaria inteiro">⛽ ${need.toFixed(1)} / ${have}</span>`;
+    `<span class="${need > have ? 'over' : ''}" title="Combustível que o programa usaria inteiro">⛽ ${need.toFixed(1)} / ${tank}${extra ? ` + ${extra} galão` : ''}</span>`;
 }
 
 // Atualiza só as classes de uma linha, sem recriar a lista (evita a tela "pular").

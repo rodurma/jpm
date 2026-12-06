@@ -54,7 +54,10 @@ export class Flight {
     this.burnMs = 0;
     this.maxImpact = 0;
     this.contacts = new Set();
-    this.cutoff = false;          // corta os motores ao tocar o alvo em segurança
+    this.cutoff = false;
+    // Itens de reabastecimento: enchem o tanque até 100% ao serem tocados.
+    this.pickups = (level.pickups || []).map((pk) => ({ ...pk, taken: false }));
+    this.refuels = 0;          // corta os motores ao tocar o alvo em segurança
     this.fuelMax = level.fuel ?? Infinity; // em "motor-segundos": 1 motor por 1 s gasta 1
     this.fuel = this.fuelMax;
 
@@ -63,9 +66,10 @@ export class Flight {
     this.engine.velocityIterations = 8;
 
     const statics = [];
+    // Colunas vão do chão até "top"; com "bottom" viram blocos suspensos.
     const column = (c, label) => {
       const top = toPx(c.x, c.top);
-      const h = c.top * P + 20; // afunda um pouco abaixo do chão
+      const h = c.bottom != null ? (c.top - c.bottom) * P : c.top * P + 20; // colunas afundam um pouco no chão
       return Bodies.rectangle(top.x + (c.w * P) / 2, top.y + h / 2, c.w * P, h, {
         isStatic: true, label, friction: 0.9, restitution: 0,
       });
@@ -180,6 +184,12 @@ export class Flight {
     if (p.x < -5 || p.x > WORLD_W + 5 || p.y > WORLD_H * 2) return this.end('failed', 'A nave saiu da área de voo.');
     if (Math.abs(this.angleDeg) > 70 && this.contacts.size) return this.end('crashed', 'A nave capotou.');
 
+    for (const pk of this.pickups) {
+      if (pk.taken) continue;
+      const d = Math.hypot(p.x - pk.x, p.y - pk.y);
+      if (d <= (pk.r ?? 1.2) + SHIP_W / 2) { pk.taken = true; this.fuel = this.fuelMax; this.refuels++; }
+    }
+
     const onTarget = [...this.contacts].some((c) => c.label === 'target');
     const onStart = [...this.contacts].some((c) => c.label === 'start');
     const still = Math.hypot(this.vel.x, this.vel.y) < 0.15;
@@ -193,6 +203,7 @@ export class Flight {
         const inside = Math.min(...xs) >= tg.x - 0.2 && Math.max(...xs) <= tg.x + tg.w + 0.2;
         if (!inside) return this.end('failed', 'Pousou com parte da nave fora da plataforma.');
         if (Math.abs(this.angleDeg) > SAFE_ANGLE) return this.end('failed', 'Pousou torta demais.');
+        if (this.pickups.some((pk) => pk.required && !pk.taken)) return this.end('failed', 'Pousou sem pegar o combustível ⛽ no caminho.');
         return this.end('landed', 'Pouso perfeito!');
       }
       if (this.t > this.programEnd) {
