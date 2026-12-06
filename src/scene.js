@@ -28,6 +28,7 @@ export class FlightScene extends Scene {
     this.shipG = this.add.graphics();
     this.fx = this.add.graphics();
     this.stepText = this.add.text(WORLD_W * P - 14, 9, '', { fontFamily: 'monospace', fontSize: '14px', color: '#ff9b3d' }).setOrigin(1, 0);
+    this.attemptsText = this.add.text(14, 30, this.attemptsLabel || '', { fontFamily: 'monospace', fontSize: '12px', color: '#cfd6ee' });
     this.fuelText = this.add.text(182, 11, '', { fontFamily: 'monospace', fontSize: '12px', color: '#cfd6ee' });
     this.offText = this.add.text(0, 0, '', { fontFamily: 'monospace', fontSize: '12px', color: '#ff9b3d' }).setVisible(false);
     this.drawStars();
@@ -43,6 +44,12 @@ export class FlightScene extends Scene {
       g.fillStyle(0xffffff, 0.15 + rnd() * 0.5);
       g.fillCircle(rnd() * WORLD_W * P, rnd() * WORLD_H * P * 0.85, rnd() < 0.1 ? 1.6 : 0.9);
     }
+  }
+
+  // Texto de tentativas desenhado no canvas
+  setAttempts(label) {
+    this.attemptsLabel = label;
+    this.attemptsText?.setText(label);
   }
 
   // Mostra a fase com a nave parada na plataforma de partida.
