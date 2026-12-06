@@ -25,6 +25,18 @@ new Game({
   scale: { mode: Scale.FIT, autoCenter: Scale.CENTER_BOTH },
 });
 
+function attempts(i = levelIndex) { return saved.attempts?.[i] ?? 0; }
+
+function renderAttempts() {
+  const n = attempts();
+  const won = saved.wins?.[levelIndex];
+  $('attempts').textContent = `Tentativas: ${n}` + (won ? ` · ✓ vencida na ${won}ª` : '') +
+    (saved.bestSteps?.[levelIndex] ? ` · recorde: ${saved.bestSteps[levelIndex]} etapas` : '');
+  [...$('level').options].forEach((o, i) => {
+    o.textContent = `${i + 1}. ${LEVELS[i].name}${saved.wins?.[i] ? ' ✓' : ''}`;
+  });
+}
+
 function persist() {
   saved.level = levelIndex;
   saved.programs = saved.programs || {};
@@ -33,29 +45,44 @@ function persist() {
 }
 
 // ---------- editor ----------
-function renderSteps(activeStep = -1, running = false) {
+function updateTotals() {
+  const need = programFuel(program), have = LEVELS[levelIndex].fuel ?? Infinity;
+  $('total').innerHTML = `${program.length} ${program.length === 1 ? 'etapa' : 'etapas'} · ${(programDuration(program) / 1000).toFixed(2)} s · ` +
+    `<span class="${need > have ? 'over' : ''}" title="Combustível que o programa usaria inteiro">⛽ ${need.toFixed(1)} / ${have}</span>`;
+}
+
+// Atualiza só as classes de uma linha, sem recriar a lista (evita a tela "pular").
+function paintRow(li, s) {
+  li.querySelector('.chip.m1').classList.toggle('on', !!s.m1);
+  li.querySelector('.chip.m2').classList.toggle('on', !!s.m2);
+  li.classList.toggle('off', !s.m1 && !s.m2);
+  li.title = !s.m1 && !s.m2 ? 'Motores desligados: a nave plana/cai durante esta etapa' : '';
+}
+
+function renderSteps() {
   const ol = $('steps');
   ol.innerHTML = '';
   program.forEach((s, i) => {
     const li = document.createElement('li');
-    li.className = 'step' + (i === activeStep ? ' active' : '') + (running && activeStep >= 0 && i < activeStep ? ' done' : '');
+    li.className = 'step';
     li.innerHTML = `
       <span class="n">${i + 1}</span>
-      <label class="chip m1 ${s.m1 ? 'on' : ''}"><input type="checkbox" data-k="m1" ${s.m1 ? 'checked' : ''}>Motor 1</label>
-      <label class="chip m2 ${s.m2 ? 'on' : ''}"><input type="checkbox" data-k="m2" ${s.m2 ? 'checked' : ''}>Motor 2</label>
-      <span class="verb">${s.m1 || s.m2 ? 'por' : 'desligados'}</span>
+      <label class="chip m1"><input type="checkbox" data-k="m1" ${s.m1 ? 'checked' : ''}>Motor 1</label>
+      <label class="chip m2"><input type="checkbox" data-k="m2" ${s.m2 ? 'checked' : ''}>Motor 2</label>
+      <span class="verb">por</span>
       <input type="number" min="5" step="50" value="${s.ms}" aria-label="duração em ms">
       <span class="ms">ms</span>
       <span class="tools">
-        <button class="icon" data-a="up" title="Subir">↑</button>
-        <button class="icon" data-a="down" title="Descer">↓</button>
-        <button class="icon" data-a="dup" title="Duplicar">⧉</button>
-        <button class="icon" data-a="del" title="Remover">✕</button>
+        <button class="icon" data-a="up" title="Subir etapa">↑</button>
+        <button class="icon" data-a="down" title="Descer etapa">↓</button>
+        <button class="icon" data-a="dup" title="Duplicar etapa">⧉</button>
+        <button class="icon" data-a="del" title="Remover etapa">✕</button>
       </span>`;
+    paintRow(li, s);
     li.querySelectorAll('input[type=checkbox]').forEach((cb) =>
-      cb.addEventListener('change', () => { s[cb.dataset.k] = cb.checked; changed(); }));
+      cb.addEventListener('change', () => { s[cb.dataset.k] = cb.checked; paintRow(li, s); edited(); }));
     const num = li.querySelector('input[type=number]');
-    num.addEventListener('change', () => { s.ms = Math.max(5, Math.round(+num.value || 0)); changed(); });
+    num.addEventListener('change', () => { s.ms = Math.max(5, Math.round(+num.value || 0)); num.value = s.ms; edited(); });
     li.querySelectorAll('button[data-a]').forEach((btn) => btn.addEventListener('click', () => {
       const a = btn.dataset.a;
       if (a === 'up' && i > 0) [program[i - 1], program[i]] = [program[i], program[i - 1]];
@@ -66,9 +93,25 @@ function renderSteps(activeStep = -1, running = false) {
     }));
     ol.appendChild(li);
   });
-  const need = programFuel(program), have = LEVELS[levelIndex].fuel ?? Infinity;
-  $('total').innerHTML = `${program.length} passo(s) · ${(programDuration(program) / 1000).toFixed(2)} s · ` +
-    `<span class="${need > have ? 'over' : ''}" title="Combustível que o programa usaria inteiro">⛽ ${need.toFixed(1)} / ${have}</span>`;
+  updateTotals();
+  highlightStep(-1, false);
+}
+
+// Destaca o passo em execução trocando só classes.
+function highlightStep(active, running) {
+  const rows = $('steps').children;
+  for (let i = 0; i < rows.length; i++) {
+    rows[i].classList.toggle('active', i === active);
+    rows[i].classList.toggle('done', running && active >= 0 && i < active);
+  }
+  if (active >= 0 && rows[active]) rows[active].scrollIntoView({ block: 'nearest' });
+}
+
+// Mudança que não altera a quantidade de passos: não precisa recriar a lista.
+function edited() {
+  persist();
+  updateTotals();
+  if (!scene.running) scene.reset(program);
 }
 
 let currentStep = -1;
@@ -115,6 +158,10 @@ $('play').addEventListener('click', () => {
   if (textMode && !applyText()) return;
   if (!program.length) return;
   $('result').hidden = true;
+  saved.attempts = saved.attempts || {};
+  saved.attempts[levelIndex] = attempts() + 1;
+  persist();
+  renderAttempts();
   scene.play(program);
   $('play').disabled = true;
 });
@@ -150,6 +197,7 @@ function loadLevel() {
   $('play').disabled = false;
   persist();
   renderSteps();
+  renderAttempts();
   scene.setLevel(LEVELS[levelIndex], program);
 }
 
@@ -172,20 +220,29 @@ scene.on('tick', (f) => {
     <span>combustível <b${warn(f.fuel <= 0)}>${Math.max(0, f.fuel).toFixed(1)} / ${f.fuelMax}</b></span>`;
   if (f.activeStep !== currentStep) {
     currentStep = f.activeStep;
-    if (!textMode) renderSteps(currentStep, scene.running);
+    if (!textMode) highlightStep(currentStep, scene.running);
   }
 });
 scene.on('end', (f) => {
   lastResult = f;
+  if (f.status === 'landed') {
+    saved.wins = saved.wins || {};
+    saved.bestSteps = saved.bestSteps || {};
+    if (!saved.wins[levelIndex]) saved.wins[levelIndex] = attempts();
+    const steps = f.program.length;
+    if (!saved.bestSteps[levelIndex] || steps < saved.bestSteps[levelIndex]) saved.bestSteps[levelIndex] = steps;
+    persist();
+    renderAttempts();
+  }
   const r = $('result');
   r.className = 'result ' + (f.status === 'landed' ? 'ok' : 'bad');
   r.innerHTML = f.status === 'landed'
-    ? `🚀 ${f.message}<small>Tempo ${(f.t / 1000).toFixed(1)} s · combustível restante ${Math.max(0, f.fuel).toFixed(1)} de ${f.fuelMax}</small>`
-    : `${f.status === 'crashed' ? '💥' : '⚠️'} ${f.message}<small>${f.fuel <= 0 ? 'O combustível acabou durante o voo. ' : ''}Ajuste o programa e tente de novo.</small>`;
+    ? `🚀 ${f.message}<small>Tentativa ${attempts()} · ${f.program.length} etapas · Tempo ${(f.t / 1000).toFixed(1)} s · combustível restante ${Math.max(0, f.fuel).toFixed(1)} de ${f.fuelMax}</small>`
+    : `${f.status === 'crashed' ? '💥' : '⚠️'} ${f.message}<small>Tentativa ${attempts()}. ${f.fuel <= 0 ? 'O combustível acabou durante o voo. ' : ''}Ajuste o programa e tente de novo.</small>`;
   r.hidden = false;
   $('play').disabled = false;
   currentStep = -1;
-  if (!textMode) renderSteps();
+  if (!textMode) highlightStep(-1, false);
 });
 
 // Exposto para testes no navegador
