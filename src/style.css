@@ -63,3 +63,4 @@ button.ghost { background: none; }
 }
 .total .over { color: var(--bad); font-weight: 600; }
 .levels { flex-wrap: wrap; justify-content: flex-end; }
+.row { gap: 10px; } .row button { white-space: nowrap; flex: none; } .total { text-align: right; }

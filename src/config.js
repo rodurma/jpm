@@ -51,6 +51,21 @@ export const LEVELS = [
     target: { x: 78, w: 12, top: 3 },
     rocks: [{ x: 46, w: 6, top: 14 }],
   },
+  {
+    name: 'Reabastecer no caminho',
+    hint: 'O tanque não chega até o fim: passe pelo galão ⛽ para encher 100% e siga até a plataforma.',
+    fuel: 20,        // solucaoRef: 30,1 no total, ~15,5 até o galão
+    start: { x: 2, w: 10, top: 4 },
+    target: { x: 80, w: 12, top: 10 },
+    rocks: [
+      { x: 18, w: 5, top: 20 },
+      { x: 30, w: 22, bottom: 34, top: 40 },
+      { x: 56, w: 5, top: 24 },
+      { x: 66, w: 8, bottom: 32, top: 36 },
+    ],
+    // required: só vale pousar depois de pegar o galão
+    pickups: [{ x: 46, y: 30, r: 1.2, required: true }],
+  },
 ];
 
 export const DEFAULT_PROGRAM = [
