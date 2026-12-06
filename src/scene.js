@@ -27,6 +27,7 @@ export class FlightScene extends Scene {
     this.trails = this.add.graphics();
     this.shipG = this.add.graphics();
     this.fx = this.add.graphics();
+    this.stepText = this.add.text(WORLD_W * P - 14, 9, '', { fontFamily: 'monospace', fontSize: '14px', color: '#ff9b3d' }).setOrigin(1, 0);
     this.fuelText = this.add.text(182, 11, '', { fontFamily: 'monospace', fontSize: '12px', color: '#cfd6ee' });
     this.offText = this.add.text(0, 0, '', { fontFamily: 'monospace', fontSize: '12px', color: '#ff9b3d' }).setVisible(false);
     this.drawStars();
@@ -141,7 +142,7 @@ export class FlightScene extends Scene {
   drawFuel() {
     const f = this.flight;
     const g = this.trails;
-    if (!isFinite(f.fuelMax)) return;
+    if (!isFinite(f.fuelMax)) { this.stepText.setText(`ETAPAS ${f.program.length}`); return; }
     const frac = Math.max(0, f.fuel) / f.fuelMax;
     const x = 14, y = 14, w = 160, h = 10;
     g.fillStyle(0x141a2e, 0.9);
@@ -151,6 +152,11 @@ export class FlightScene extends Scene {
     g.lineStyle(1, 0x8e97b8, 0.8);
     g.strokeRect(x - 2, y - 2, w + 4, h + 4);
     this.fuelText.setText(`COMBUSTÍVEL ${Math.max(0, f.fuel).toFixed(1)}`);
+    const n = f.program.length;
+    const label = f.t === 0 ? `ETAPAS ${n}`
+      : f.activeStep >= 0 ? `ETAPA ${f.activeStep + 1} / ${n}`
+      : `ETAPA ${n} / ${n} · FIM DO PROGRAMA`;
+    this.stepText.setText(label);
   }
 
   drawTrails() {

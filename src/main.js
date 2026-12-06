@@ -30,7 +30,8 @@ function attempts(i = levelIndex) { return saved.attempts?.[i] ?? 0; }
 function renderAttempts() {
   const n = attempts();
   const won = saved.wins?.[levelIndex];
-  $('attempts').textContent = `Tentativas: ${n}` + (won ? ` · ✓ vencida na ${won}ª` : '');
+  $('attempts').textContent = `Tentativas: ${n}` + (won ? ` · ✓ vencida na ${won}ª` : '') +
+    (saved.bestSteps?.[levelIndex] ? ` · recorde: ${saved.bestSteps[levelIndex]} etapas` : '');
   [...$('level').options].forEach((o, i) => {
     o.textContent = `${i + 1}. ${LEVELS[i].name}${saved.wins?.[i] ? ' ✓' : ''}`;
   });
@@ -46,7 +47,7 @@ function persist() {
 // ---------- editor ----------
 function updateTotals() {
   const need = programFuel(program), have = LEVELS[levelIndex].fuel ?? Infinity;
-  $('total').innerHTML = `${program.length} passo(s) · ${(programDuration(program) / 1000).toFixed(2)} s · ` +
+  $('total').innerHTML = `${program.length} ${program.length === 1 ? 'etapa' : 'etapas'} · ${(programDuration(program) / 1000).toFixed(2)} s · ` +
     `<span class="${need > have ? 'over' : ''}" title="Combustível que o programa usaria inteiro">⛽ ${need.toFixed(1)} / ${have}</span>`;
 }
 
@@ -55,7 +56,7 @@ function paintRow(li, s) {
   li.querySelector('.chip.m1').classList.toggle('on', !!s.m1);
   li.querySelector('.chip.m2').classList.toggle('on', !!s.m2);
   li.classList.toggle('off', !s.m1 && !s.m2);
-  li.title = !s.m1 && !s.m2 ? 'Motores desligados: a nave plana/cai durante este passo' : '';
+  li.title = !s.m1 && !s.m2 ? 'Motores desligados: a nave plana/cai durante esta etapa' : '';
 }
 
 function renderSteps() {
@@ -72,10 +73,10 @@ function renderSteps() {
       <input type="number" min="5" step="50" value="${s.ms}" aria-label="duração em ms">
       <span class="ms">ms</span>
       <span class="tools">
-        <button class="icon" data-a="up" title="Subir">↑</button>
-        <button class="icon" data-a="down" title="Descer">↓</button>
-        <button class="icon" data-a="dup" title="Duplicar">⧉</button>
-        <button class="icon" data-a="del" title="Remover">✕</button>
+        <button class="icon" data-a="up" title="Subir etapa">↑</button>
+        <button class="icon" data-a="down" title="Descer etapa">↓</button>
+        <button class="icon" data-a="dup" title="Duplicar etapa">⧉</button>
+        <button class="icon" data-a="del" title="Remover etapa">✕</button>
       </span>`;
     paintRow(li, s);
     li.querySelectorAll('input[type=checkbox]').forEach((cb) =>
@@ -224,16 +225,19 @@ scene.on('tick', (f) => {
 });
 scene.on('end', (f) => {
   lastResult = f;
-  if (f.status === 'landed' && !saved.wins?.[levelIndex]) {
+  if (f.status === 'landed') {
     saved.wins = saved.wins || {};
-    saved.wins[levelIndex] = attempts();
+    saved.bestSteps = saved.bestSteps || {};
+    if (!saved.wins[levelIndex]) saved.wins[levelIndex] = attempts();
+    const steps = f.program.length;
+    if (!saved.bestSteps[levelIndex] || steps < saved.bestSteps[levelIndex]) saved.bestSteps[levelIndex] = steps;
     persist();
     renderAttempts();
   }
   const r = $('result');
   r.className = 'result ' + (f.status === 'landed' ? 'ok' : 'bad');
   r.innerHTML = f.status === 'landed'
-    ? `🚀 ${f.message}<small>Tentativa ${attempts()} · Tempo ${(f.t / 1000).toFixed(1)} s · combustível restante ${Math.max(0, f.fuel).toFixed(1)} de ${f.fuelMax}</small>`
+    ? `🚀 ${f.message}<small>Tentativa ${attempts()} · ${f.program.length} etapas · Tempo ${(f.t / 1000).toFixed(1)} s · combustível restante ${Math.max(0, f.fuel).toFixed(1)} de ${f.fuelMax}</small>`
     : `${f.status === 'crashed' ? '💥' : '⚠️'} ${f.message}<small>Tentativa ${attempts()}. ${f.fuel <= 0 ? 'O combustível acabou durante o voo. ' : ''}Ajuste o programa e tente de novo.</small>`;
   r.hidden = false;
   $('play').disabled = false;
